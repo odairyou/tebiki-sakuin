@@ -254,7 +254,7 @@ export async function writeOfficer(ExcelJS, W) {
     [5, 50, 9, 9, 54].forEach((w, i) => ws.getColumn(i + 1).width = w);
     ws.getCell('A1').value = `索引 確認のお願い　${title}　― ${label}`; ws.getCell('A1').font = { name: JP, size: 15, bold: true };
     ws.getCell('A2').value = 'ページの誤り・言い回しの直し・足りない語は、該当する箇所に赤で直接書き込んでください。';
-    ws.getCell('A3').value = '印（無・新・★）の行は、特にご判断をお願いしたい行です。「備考」の□にレ点を入れてください。　' + (sec === '扉' ? '提出：　　月　　日（　）まで' : '');
+    ws.getCell('A3').value = '印（無・新・★）の行は、特にご判断をお願いしたい行です。「備考」の□にレ点を入れてください。';
     for (const a of ['A2', 'A3']) ws.getCell(a).font = { name: JP, size: 10 };
     ['', '語', '今回P', '前回P', '備考'].forEach((h, j) => {
       const c = ws.getCell(5, j + 1); c.value = h || null; c.font = { name: JP, size: 10, bold: true, color: { argb: 'FFFFFFFF' } };
