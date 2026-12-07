@@ -265,7 +265,7 @@ export async function writeOfficer(ExcelJS, W) {
     for (const r of rows) {
       const ask = r.dec === '役員確認';
       const sub = /^[（(]/.test(r.text);
-      const pg = r.pages.length ? r.pages.join('・') : (ask ? 'なし' : (/\d/.test(r.oldp) ? '他の章' : ''));
+      const pg = r.pages.length ? r.pages.join('・') : (ask ? 'なし' : (/\d/.test(r.oldp) ? '他の章' : '—'));   // ページを持たない親項目は「—」
       const old = String(r.oldp || '').trim() || '—';
       const M = ask ? officerMsg(r, sec) : null;
       const strike = isStrike(r);
