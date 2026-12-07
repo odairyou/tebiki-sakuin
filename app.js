@@ -241,7 +241,7 @@ setupDrop(document.querySelector('[data-input="of-files"]'), async files => {
         res.prepend(b); continue;
       }
       const O = await P.writeOfficer(env.ExcelJS, W);
-      const name = `索引確認_${String(W.meta.idx).padStart(2, '0')}${W.meta.short || ''}.xlsx`;
+      const name = `【役員確認用】索引_${String(W.meta.idx).padStart(2, '0')}${W.meta.short || ''}.xlsx`;
       res.prepend(box('ok', `${ch}：役員確認用を出しました`, [`扉 ${O.up}行・索引 ${O.low}行。うち「役員確認」${O.asking}行`], dlLink(name, O.buf, name)));
     } catch (e) { res.prepend(box('ng', `${f.name}：読めませんでした`, [esc(errText(e))])); }
   }

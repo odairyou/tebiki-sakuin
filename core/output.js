@@ -182,7 +182,7 @@ export async function writeHandover(ExcelJS, M, works, edition) {
   return await wb.xlsx.writeBuffer();
 }
 
-// ---- 役員確認用（章ごと）：「載せる」「役員確認」の行だけ。列は ★・語・今回P・前回P・事務局より
+// ---- 役員確認用（章ごと）：「載せる」「役員確認」の行だけ。列は ★・語・今回P・前回P・備考
 export function checkOfficer(W) {
   return { undecided: [...W.up, ...W.low].filter(r => !r.dec) };
 }
@@ -244,7 +244,7 @@ export async function writeOfficer(ExcelJS, W) {
   const thin = { style: 'thin', color: { argb: 'FF000000' } }, B = { left: thin, right: thin, top: thin, bottom: thin };
   const isNum = p => typeof p === 'number' || /^\d+$/.test(String(p));
   const MARKC = { '無': 'FFC00000', '新': 'FF1F4E79', '★': 'FFB8860B' };   // 印だけは色付き（ほかの字は印刷で薄くならないよう黒）
-  const PER_LINE = 26;   // 「事務局より」の欄に1行で入るおよその字数
+  const PER_LINE = 26;   // 「備考」の欄に1行で入るおよその字数
   const nLines = t => String(t).split('\n').reduce((a, x) => a + Math.max(1, Math.ceil([...x].length / PER_LINE)), 0);
   let asking = 0;
   for (const [sec, name, label] of [['扉', '扉ページ', '扉ページ（この章のはじめのページ）'], ['索引', '巻末索引', '巻末索引（この章の分）']]) {
@@ -253,12 +253,10 @@ export async function writeOfficer(ExcelJS, W) {
     const ws = wb.addWorksheet(name, { views: [{ showGridLines: false }] });
     [5, 50, 9, 9, 54].forEach((w, i) => ws.getColumn(i + 1).width = w);
     ws.getCell('A1').value = `索引 確認のお願い　${title}　― ${label}`; ws.getCell('A1').font = { name: JP, size: 15, bold: true };
-    ws.getCell('A2').value = '全体をご確認ください。ページの誤り・言い回しの直し・足りない語は、該当する箇所に赤で直接書き込んでください。';
-    ws.getCell('A3').value = '印（無・新・★）の行は、特にご判断をお願いしたい行です。「事務局より」の□にレ点を入れてください。　提出：　　月　　日（　）まで';
+    ws.getCell('A2').value = 'ページの誤り・言い回しの直し・足りない語は、該当する箇所に赤で直接書き込んでください。';
+    ws.getCell('A3').value = '印（無・新・★）の行は、特にご判断をお願いしたい行です。「備考」の□にレ点を入れてください。　' + (sec === '扉' ? '提出：　　月　　日（　）まで' : '');
     for (const a of ['A2', 'A3']) ws.getCell(a).font = { name: JP, size: 10 };
-    ws.getCell('A4').value = `このシートで判断をお願いする行：${nAsk}件　（無＝前回あって今回見当たらない語　新＝今回新しく出てきた語）` + (rows.some(isStrike) ? '　取り消し線の行は、ほかの章で扱っているため事務局で載せない予定の語です' : '');
-    ws.getCell('A4').font = { name: JP, size: 10, bold: true, color: { argb: 'FF000000' } };
-    ['', '語', '今回P', '前回P', '事務局より'].forEach((h, j) => {
+    ['', '語', '今回P', '前回P', '備考'].forEach((h, j) => {
       const c = ws.getCell(5, j + 1); c.value = h || null; c.font = { name: JP, size: 10, bold: true, color: { argb: 'FFFFFFFF' } };
       c.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: sec === '扉' ? 'FF1F4E79' : 'FF375623' } }; c.alignment = { horizontal: 'center', vertical: 'middle' }; c.border = B;   // 作業Excelと同じ：扉＝青、索引＝緑
     });
