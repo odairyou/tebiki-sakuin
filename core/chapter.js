@@ -300,9 +300,13 @@ export class Chapter {
     const kijun = t => boxes.some(([, , b]) => b.includes('施設基準') && (b.includes(t) || b.includes(t.replace(/\d+$/, ''))));
     this.newTop = []; this.newBot = []; this.renames = [];
     const allTob = old.chapters.flatMap(c => c.entries);
+    // 前回の原稿（この章）にも見出し・略称としてあったか。あれば「索引にはしていなかった語」と分かるようにする
+    const oldHeads = new Set(this.och.heads || []);
+    const wasHead = t => oldHeads.has(nz(t));
     for (const [p, y, t] of heads) {
       const a = abbrOf[t] || null; const [yv, gs] = this.Y.get(t);
       let note = '新原稿の左欄の見出し。前回の索引に無い';
+      if (wasHead(t)) note += '。前回の原稿にも見出しとしてあったが、索引には載せていなかった';
       if (a && a.length >= 2) {
         const same = [...allTob.filter(e => pcs(e.text).includes(a) && !pcs(e.text).includes(t) && nz(e.text) !== a).map(e => e.text),
           ...old.back.filter(e => !e.sub && pcs(e.text).includes(a) && !pcs(e.text).includes(t) && nz(e.text) !== a).map(e => e.text)];
@@ -323,7 +327,7 @@ export class Chapter {
       this.newBot.push(blk);
       if (a) {
         const [ya, ga] = this.Y.get(a);
-        const n2 = `新原稿の略称（赤字）。「${t}」の略称` + (ga.length ? '。読みの「' + ga.join('」「') + '」は自動推定（要確認）' : '');
+        const n2 = `新原稿の略称（赤字）。「${t}」の略称` + (wasHead(a) ? '。前回の原稿にも略称としてあったが、索引には載せていなかった' : '') + (ga.length ? '。読みの「' + ga.join('」「') + '」は自動推定（要確認）' : '');
         const b2 = [{ text: a, sub: false, oldp: [], newp: [p], other: [], st: 'new', note: n2, new: true, yomi: ya, yflag: ga }];
         if (kijun(t)) b2.push({ ...blk[blk.length - 1] });
         this.newBot.push(b2);
@@ -380,7 +384,7 @@ export class Chapter {
     for (const [p, y, a, par] of abbrs) {
       if (exist.has(a)) continue;
       const [ya, ga] = this.Y.get(a);
-      const n2 = '新原稿の略称（赤字）。' + (par ? `「${par}」の略称` : '') + (ga.length ? '。読みの「' + ga.join('」「') + '」は自動推定（要確認）' : '');
+      const n2 = '新原稿の略称（赤字）。' + (par ? `「${par}」の略称` : '') + (wasHead(a) ? '。前回の原稿にも略称としてあったが、索引には載せていなかった' : '') + (ga.length ? '。読みの「' + ga.join('」「') + '」は自動推定（要確認）' : '');
       this.newBot.push([{ text: a, sub: false, oldp: [], newp: [p], other: [], st: 'new', note: n2, new: true, yomi: ya, yflag: ga, par }]);
     }
   }

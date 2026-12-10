@@ -2,7 +2,7 @@
 import { nz } from './pdftext.js';
 import { ratio } from './util.js';
 
-export const TOOL_VER = '1.17';
+export const TOOL_VER = '1.19';
 export const LAB = { ok: '○ 特定', chk: '？ 要確認', ng: '× 見つからず', new: '＋ 新規候補', auto: '－ 自動', head: '－ 親見出し', kari: '△ 仮（施設基準）', claude: '◆ Claude案' };
 const STC = { '○': '375623', '？': '7F6000', '×': 'A61C28', '＋': '1F4E79', '－': '999999', '△': 'C55A11', '◆': '7030A0' };
 const SECC = { '扉': ['1F4E79', 'DDEBF7'], '索引': ['375623', 'E2EFDA'] };
@@ -253,8 +253,14 @@ export function carryOver(up, low, prev) {
         r.note = `ページが変わった（前のExcel p.${pagesText(p.pages) || 'なし'} → p.${pagesText(r.pages) || 'なし'}）` + (r.note ? '。' + r.note : '');
       }
     }
+    // 並び：前のExcelの並び（人が手で動かした位置）を土台にする。
+    // 前のExcelに無かった行は、ツールの並びで直前にある行にくっつけて一緒に動かす
+    const units = [[]];
+    for (const r of rows) { if (hit.has(r)) units.push([r]); else units[units.length - 1].push(r); }
+    const head = units.shift();
+    units.sort((a, b) => hit.get(a[0]) - hit.get(b[0]));
     // 人が足した行：前のExcelですぐ上にあった行の後ろに入れる
-    const out = [...rows];
+    const out = [...head, ...units.flat()];
     prevRows.forEach((p, i) => {
       if (!p.human) return;
       report.human++;

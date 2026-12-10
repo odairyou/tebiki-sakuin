@@ -218,6 +218,9 @@ export function officerMsg(r, sec) {
     else if (note.includes('左欄の見出し')) l = '今回の原稿で新しく見出しになった語です。';
     else if (note.includes('略称')) { const m = note.match(/「([^」]+)」の略称/); l = '今回の原稿に新しく出てきた略称です。' + (m ? `（近くの見出し：「${m[1]}」）` : ''); }
     else l = '今回の原稿で新しく見出しになった語です。';
+    // 前回の手引きにもあったが、索引にはしていなかった語
+    if (note.includes('前回の原稿にも見出しとしてあった')) l = '前回の手引きにも見出しとしてありましたが、索引には載せていなかった語です。';
+    else if (note.includes('前回の原稿にも略称としてあった')) { const m = note.match(/「([^」]+)」の略称/); l = '前回の手引きにも出ていましたが、索引には載せていなかった略称です。' + (m ? `（近くの見出し：「${m[1]}」）` : ''); }
     const lines = [l];
     const rn = note.match(/前回の「(.+?)」と同じ/);
     if (rn) lines.push(`前回の「${rn[1]}」の名前が変わった可能性があります。`);
