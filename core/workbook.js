@@ -2,7 +2,7 @@
 import { nz } from './pdftext.js';
 import { ratio } from './util.js';
 
-export const TOOL_VER = '1.19';
+export const TOOL_VER = '1.20';
 export const LAB = { ok: '○ 特定', chk: '？ 要確認', ng: '× 見つからず', new: '＋ 新規候補', auto: '－ 自動', head: '－ 親見出し', kari: '△ 仮（施設基準）', claude: '◆ Claude案' };
 const STC = { '○': '375623', '？': '7F6000', '×': 'A61C28', '＋': '1F4E79', '－': '999999', '△': 'C55A11', '◆': '7030A0' };
 const SECC = { '扉': ['1F4E79', 'DDEBF7'], '索引': ['375623', 'E2EFDA'] };
@@ -241,6 +241,9 @@ export function carryOver(up, low, prev) {
       if (nz(p.text) !== nz(r.text)) {
         r.toolText = r.text; r.text = p.text;
         r.note = `語を手で直した（ツールの語：${r.toolText}）` + (r.note ? '。' + r.note : '');
+        // 副項目⇔主項目を手で変えた行は、直した語に合わせる（主項目にした行の読みを残すため）
+        const sub = /^[（(]/.test(p.text);
+        if (sub !== r.sub) { r.sub = sub; if (sub) { r.yomi = ''; r.yflag = []; } }
       }
       if (r.sec === '索引' && !r.sub && p.yomi && p.yomi !== r.yomi) { r.yomi = p.yomi; r.yflag = []; }
       const toolPrev = p.id ? (p.id.tp || []) : [];
