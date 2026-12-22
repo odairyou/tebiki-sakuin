@@ -190,6 +190,10 @@ export class Chapter {
       const subsIn = g.subs.filter(s => s.pages.some(p => this.inr(p)));
       if (!own.length && !(!e.pages.length && subsIn.length)) continue;
       const headless = !e.pages.length;
+      // ページを持たない親見出しの（施設基準）は、最初の副項目がある章に出す
+      const allK = s => s.pages.length > 0 && s.pages.every(p => this.isK(p));
+      const firstP = headless ? (g.subs.find(s => s.pages.length && !allK(s)) || { pages: [] }).pages[0] : null;
+      const homeK = headless && firstP != null && this.inr(firstP);
       const newp = [], notes0 = [], sts = [];
       let notes = notes0;
       for (const p of e.pages) if (this.inr(p)) {
@@ -204,13 +208,15 @@ export class Chapter {
       const key = own.length ? Math.min(...own) : Math.min(...subsIn.map(s => Math.min(...s.pages.filter(p => this.inr(p)))));
       const blk = [{ text: e.text, sub: false, oldp: e.pages, newp: [...newp].sort(num), other, st, note: notes.join('。'), new: false, key }];
       const parentNew = newp.length ? newp[0] : null;
-      for (const s of (own.length ? g.subs : subsIn)) {
+      for (const s of (own.length ? g.subs : g.subs.filter(s => subsIn.includes(s) || (homeK && allK(s))))) {
         const sp = s.pages; const r = { text: s.text, sub: true, oldp: sp, newp: [], other: [], st: '', note: '', new: false, key };
         if (sp.length && sp.every(p => this.isK(p))) {
           const kin = s.text.includes('記入例');
           const base = kin ? g.subs.filter(x => x.text === '（施設基準）' && x.pages.length).map(x => x.pages) : [];
           const [np, nt] = this.sisFind(e.text, base.length ? Math.min(...base[0]) : Math.min(...sp), { alts: this.aliasK(e, s), kinyu: kin });
-          Object.assign(r, { st: np ? 'kari' : (this.sis ? 'ng' : 'auto'), newp: np ? [np] : [], note: nt, kijun: true });
+          // 前回2ページ以上あった行は、それぞれのページで探す
+          const more = np && !kin && sp.length > 1 ? sp.map(p => this.sisFind(e.text, p, { alts: this.aliasK(e, s) })[0]).filter(Boolean) : [];
+          Object.assign(r, { st: np ? 'kari' : (this.sis ? 'ng' : 'auto'), newp: np ? uniq([np, ...more]).sort(num) : [], note: nt, kijun: true });
         } else if (sp.some(p => this.inr(p))) {
           for (const p of sp) {
             if (this.inr(p)) {

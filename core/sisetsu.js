@@ -40,13 +40,15 @@ export class Sisetsu {
   find(parent, oldp = null, name = null, alts = [], kinyu = false) {
     let P = [parent, ...alts].flatMap(t => t.split(/[（）()]/)).map(nz).filter(x => [...x].length >= 2);
     P = P.map(x => x.replace(/[0-9０-９・]+$/, '') || x);
-    if (kinyu) {   // 施設基準記入例：まず本体のページを探し、その近くの「記入例」のページ
+    if (kinyu) {   // 施設基準記入例：本体の見出しに付く「➡P416記入例参照」のページ番号を読む（書式のページは画像なので語では探せない）
       const [p0, nt] = this.find(parent, oldp, name, alts);
       if (!p0) return [null, nt];
-      for (const { p, titles, text } of this.neu)
-        if (p >= p0 && p <= p0 + 3 && text.includes('記入例') && (p === p0 || !titles.length || titles.every(t => t.includes('届出'))))
-          return [p, nt.replace('のページ（仮）', 'の記入例のページ（仮）')];
-      return [null, `施設基準の章に記入例が見つからない（本体は p.${p0}）`];
+      const ttl = (nt.match(/「(.+)」/) || [])[1] || '';
+      const refs = [...this.neu.find(x => x.p === p0).text.matchAll(/([^➡]{0,60})➡P(\d+|[●○◯]+)記入例参照/g)];
+      const ref = refs.find(m => ttl && m[1].includes(ttl)) || (refs.length === 1 ? refs[0] : null);
+      if (ref && /^\d+$/.test(ref[2])) return [+ref[2], `施設基準の章の「${ttl}」に「➡P${ref[2]}記入例参照」とあるページ（仮）`];
+      if (ref) return [null, `記入例のページは、施設基準の章でまだ「➡P●●記入例参照」のまま（本体は p.${p0}）。PDFの記入例のページを見て手で入れてください`];
+      return [null, `施設基準の章に「記入例参照」が見つからない（本体は p.${p0}）`];
     }
     const keys = [];
     if (name) keys.push(nz(name));

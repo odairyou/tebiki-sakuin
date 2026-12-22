@@ -334,7 +334,7 @@ setupDrop(document.querySelector('[data-input="out-kan"]'), async files => {
     const missing = SETTINGS.old.chapters.map((c, i) => byIdx.has(String(i)) ? null : c.title).filter(Boolean);
     progress('out-progress', '巻末索引をまとめています'); await tick();
     const sisObj = sis ? new P.Sisetsu(sis, SETTINGS.old.oldTitles) : null;
-    const M = P.mergeKanmatsu(use, { sis: sisObj, aliasK: P.makeAliasK(SETTINGS.old) });
+    const M = P.mergeKanmatsu(use, { sis: sisObj, aliasK: P.makeAliasK(SETTINGS.old), old: SETTINGS.old });
     M.missing = missing; M.notes.unshift(...dupNotes);
     if (!sis) M.notes.unshift('施設基準の章のPDFが無いので、（施設基準）のページは作業Excelの仮のページのままです');
     const final = !missing.length && !M.undecided && !!sis;

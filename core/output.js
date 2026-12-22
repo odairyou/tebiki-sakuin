@@ -86,8 +86,9 @@ export function mergeKanmatsu(works, ctx) {
       if (isUndecided(r)) { undecided++; undecidedRows.push(`${ch}：${r.text}` + (r.dec === '役員確認' ? '（役員確認）' : '')); }
       if (!r.sub) {
         const k = nz(r.text);
-        if (!byMain.has(k)) { byMain.set(k, { text: r.text, yomi: '', pages: [], subs: [], subKey: new Map(), on: false, chapters: new Set(), pending: [] }); order.push(k); }
+        if (!byMain.has(k)) { byMain.set(k, { text: r.text, yomi: '', pages: [], subs: [], subKey: new Map(), seen: new Set(), on: false, chapters: new Set(), pending: [] }); order.push(k); }
         cur = byMain.get(k); cur.chapters.add(ch);
+        if (r.id && r.id.t) (cur.orig = cur.orig || new Set()).add(nz(r.id.t));
         if (r.yomi && !cur.yomi) cur.yomi = r.yomi;
         else if (r.yomi && cur.yomi && r.yomi !== cur.yomi) notes.push(`読みが章によって違う：${r.text}（${cur.yomi} / ${r.yomi}）→ ${cur.yomi} を使った`);
         if (isOn(r)) { cur.on = true; for (const p of r.pages) if (!cur.pages.includes(p)) cur.pages.push(p); }
@@ -95,30 +96,53 @@ export function mergeKanmatsu(works, ctx) {
         cur._row = r; cur._ch = ch;
       } else {
         if (!cur) { problems.push(`${ch}：副項目「${r.text}」の上に主項目が無い`); continue; }
+        cur.seen.add(nz(r.text)); if (r.id && r.id.t) cur.seen.add(nz(r.id.t));
         if (!isOn(r)) continue;
         const k = nz(r.text);
         if (!cur.subKey.has(k)) { const s = { text: r.text, pages: [], kijun: [] }; cur.subKey.set(k, s); cur.subs.push(s); }
         const s = cur.subKey.get(k);
         let pages = r.pages;
         // （施設基準）の行：施設基準の章の原稿でページを入れ直す（手で直したページはそのまま）
-        const isK = r.id && (r.id.k || r.id.st === 'kari');
+        const isK = (r.id && (r.id.k || r.id.st === 'kari')) || (!r.id && !r.pages.length && /^（施設基準(記入例)?）$/.test(r.text));   // 後ろは、人が足してページが空の行
         if (isK && ctx.sis) {
-          const tp = (r.id.tp || []).map(String), cp = r.pages.map(String);
+          const id = r.id || {}, tp = (id.tp || []).map(String), cp = r.pages.map(String);
           const hand = JSON.stringify(tp) !== JSON.stringify(cp);
-          if (!hand) {
+          {
             const parent = cur._row.text;
             const oldp = (String(r.oldp).match(/\d+/) || [null])[0];
             const kin = r.text.includes('記入例');
             let base = oldp ? +oldp : null;
             if (kin) { const sib = W.low.find(x => x.sub && nz(x.text) === nz('（施設基準）') && W.low.indexOf(x) > W.low.indexOf(cur._row) && W.low.indexOf(x) < W.low.indexOf(r)); const m = sib && String(sib.oldp).match(/\d+/); if (m) base = +m[0]; }
             const alts = ctx.aliasK ? ctx.aliasK(parent, r.text, oldp ? +oldp : null) : [];
-            const [np] = ctx.sis.find(parent, base, r.id.st === 'new' ? parent : null, alts, kin);
-            if (np) { if (String(np) !== cp.join()) notes.push(`施設基準のページを入れ直し：${parent} ${r.text} p.${cp.join('・') || 'なし'} → p.${np}`); pages = [np]; }
-            else notes.push(`施設基準の章で見つからない：${parent} ${r.text}（作業Excelのページ p.${cp.join('・') || 'なし'} のまま）`);
+            const [np, nt] = ctx.sis.find(parent, base, id.st === 'new' ? parent : null, alts, kin);
+            const olds = kin ? [] : (String(r.oldp).match(/\d+/g) || []);
+            const nps = np ? [...new Set([np, ...(olds.length > 1 ? olds.map(p => ctx.sis.find(parent, +p, null, alts, false)[0]).filter(Boolean) : [])])].sort((a, b) => a - b) : [];
+            if (hand) { if (np && !cp.includes(String(np))) notes.push(`手で入れた施設基準のページがPDFと違うかも：${parent} ${r.text} p.${cp.join('・') || 'なし'}（PDFでは p.${np}）。手で入れたほうを使った`); }
+            else if (np) { if (nps.join() !== cp.join()) notes.push(`施設基準のページを入れ直し：${parent} ${r.text} p.${cp.join('・') || 'なし'} → p.${nps.join('・')}`); pages = nps; }
+            else if (kin) { problems.push(`記入例のページが決まらない：${parent} ${r.text}（${nt}）`); pages = []; }
+            else problems.push(`施設基準の章で見つからない：${parent} ${r.text}（今は p.${cp.join('・') || 'なし'}）。原稿から無くなったのなら「載せない」に`);
           }
         } else if (isK && !ctx.sis) s.kijun.push('施設基準の章のPDFが無いので仮のページのまま');
         for (const p of pages) if (!s.pages.includes(p)) s.pages.push(p);
       }
+    }
+  }
+  // 前回の索引にあった（施設基準）で、どの章の作業Excelにも行が無いもの（ページを持たない親見出しの下にあった行）を足す
+  if (ctx.sis && ctx.old && ctx.old.sisetsu) {
+    const S = ctx.old.sisetsu, inK = p => p >= S.lo && p <= S.hi; let g = null; const lost = [];
+    for (const x of ctx.old.back) {
+      if (!x.sub) { g = x; continue; }
+      if (g && !g.pages.length && x.text.includes('施設基準') && x.pages.length && x.pages.every(inK)) lost.push([g, x]);
+    }
+    const added = new Map();
+    for (const [e, x] of lost) {
+      const m = byMain.get(nz(e.text)) || [...byMain.values()].find(v => v.orig && v.orig.has(nz(e.text)));
+      if (!m || (!m.on && !m.subs.length) || m.seen.has(nz(x.text))) continue;
+      const alts = ctx.aliasK ? ctx.aliasK(e.text, x.text) : [];
+      const nps = [...new Set(x.pages.map(p => ctx.sis.find(e.text, p, null, alts, x.text.includes('記入例'))[0]).filter(Boolean))].sort((a, b) => a - b);
+      if (nps.length < x.pages.length && new Set(x.pages).size > nps.length) { problems.push(`前回あった行が作業Excelに無い：${m.text} ${x.text}（前回 p.${x.pages.join('・')}）。施設基準の章で${nps.length ? 'p.' + nps.join('・') + 'しか' : ''}見つからないので足していない`); continue; }
+      const n = added.get(m) || 0; m.subs.splice(n, 0, { text: x.text, pages: nps, kijun: [] }); added.set(m, n + 1);
+      notes.push(`前回あった行が作業Excelに無いので足した：${m.text} ${x.text} p.${nps.join('・')}（前回 p.${x.pages.join('・')}）。要らないときは作業Excelに「載せない」で行を足す`);
     }
   }
   const entries = [];

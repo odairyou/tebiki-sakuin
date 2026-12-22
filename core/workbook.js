@@ -2,7 +2,7 @@
 import { nz } from './pdftext.js';
 import { ratio } from './util.js';
 
-export const TOOL_VER = '1.20';
+export const TOOL_VER = '1.21';
 export const LAB = { ok: '○ 特定', chk: '？ 要確認', ng: '× 見つからず', new: '＋ 新規候補', auto: '－ 自動', head: '－ 親見出し', kari: '△ 仮（施設基準）', claude: '◆ Claude案' };
 const STC = { '○': '375623', '？': '7F6000', '×': 'A61C28', '＋': '1F4E79', '－': '999999', '△': 'C55A11', '◆': '7030A0' };
 const SECC = { '扉': ['1F4E79', 'DDEBF7'], '索引': ['375623', 'E2EFDA'] };
@@ -215,17 +215,34 @@ function markDropped(rows, dropped) {
 export function carryOver(up, low, prev) {
   const report = { kept: 0, changed: 0, human: 0, lost: [] };
   const sec = (rows, prevRows) => {
-    const key = r => (r.sub ? 'S' : 'M') + nz(r.text);
     // 前のExcelの行は「ツールが付けた語」（隠し列の t）で突き合わせる。語を手で直していても引き継げるように
     const toolText = p => (p.id && p.id.t) ? p.id.t : p.text;
-    const pkey = p => (/^[（(]/.test(toolText(p)) ? 'S' : 'M') + nz(toolText(p));
-    const pool = new Map();
-    prevRows.forEach((p, i) => { if (p.human) return; const k = pkey(p); if (!pool.has(k)) pool.set(k, []); pool.get(k).push(i); });
+    const isSubText = t => /^[（(]/.test(t);
+    // 副項目は「親の語＋語」で突き合わせる（（施設基準）のような同じ語が何か所にもあるため）
+    const keysOf = (rs, tx, skip) => { let m = ''; return rs.map(r => { const t = tx(r); if (isSubText(t)) return 'S' + m + '|' + nz(t); if (!skip(r)) m = nz(t); return 'M' + nz(t); }); };
+    const rKeys = keysOf(rows, r => r.text, () => false);
+    // 人が足した主項目は、その下に人が足した副項目の親にもなる（ツールの行の親は、ツールの主項目のまま）
+    const pKeys = keysOf(prevRows, toolText, p => p.human);
     const used = new Set(), hit = new Map();
-    for (const r of rows) {
-      const lst = pool.get(key(r)); if (!lst || !lst.length) continue;
-      const i = lst.shift(); used.add(i); hit.set(r, i);
-    }
+    const pair = (r, i) => { used.add(i); hit.set(r, i); };
+    const pool = new Map();
+    prevRows.forEach((p, i) => { if (p.human) return; const k = pKeys[i]; if (!pool.has(k)) pool.set(k, []); pool.get(k).push(i); });
+    rows.forEach((r, n) => { const lst = pool.get(rKeys[n]); if (lst && lst.length) pair(r, lst.shift()); });
+    // 親が変わった・手で動かした副項目：残りの中で、その語が前にも今回にも1つだけなら同じ行とみる
+    const tail = k => k[0] + k.slice(k.lastIndexOf('|') + 1);
+    const cnt = (m, k) => m.set(k, (m.get(k) || 0) + 1), cr = new Map(), cp = new Map();
+    rows.forEach((r, n) => { if (!hit.has(r) && rKeys[n][0] === 'S') cnt(cr, tail(rKeys[n])); });
+    prevRows.forEach((p, i) => { if (!used.has(i) && !p.human && pKeys[i][0] === 'S') cnt(cp, tail(pKeys[i])); });
+    rows.forEach((r, n) => {
+      const k = tail(rKeys[n]); if (hit.has(r) || rKeys[n][0] !== 'S' || /施設基準/.test(k) || cr.get(k) !== 1 || cp.get(k) !== 1) return;
+      pair(r, prevRows.findIndex((p, i) => !used.has(i) && !p.human && pKeys[i][0] === 'S' && tail(pKeys[i]) === k));
+    });
+    // 人が足した副項目と同じ行を、今回はツールが出したとき：人の行の判定・メモを引き継いで1行にする
+    rows.forEach((r, n) => {
+      if (hit.has(r) || rKeys[n][0] !== 'S') return;
+      const i = prevRows.findIndex((p, j) => p.human && !p.id && !used.has(j) && pKeys[j] === rKeys[n]);
+      if (i >= 0) { pair(r, i); report.human++; }
+    });
     // ver1.13までのExcel（t が無い）で語を手で直した行：大文字・小文字だけの違い、または前回Pが同じで語がよく似た行を拾う
     const low = t => nz(t).toLowerCase();
     for (const r of rows) {
@@ -248,7 +265,7 @@ export function carryOver(up, low, prev) {
       if (r.sec === '索引' && !r.sub && p.yomi && p.yomi !== r.yomi) { r.yomi = p.yomi; r.yflag = []; }
       const toolPrev = p.id ? (p.id.tp || []) : [];
       const same = (a, b) => JSON.stringify(a.map(String)) === JSON.stringify(b.map(String));
-      const handEdited = p.id && !same(p.pages, toolPrev);
+      const handEdited = p.id ? !same(p.pages, toolPrev) : (p.human && p.pages.length > 0 && !same(p.pages, r.pages));
       if (handEdited) {
         r.pages = p.pages; r.note = (r.note ? r.note + '。' : '') + '前のExcelで手で入れたページを残した（新原稿での推定は p.' + (pagesText(r.id.tp) || 'なし') + '）';
       } else if (!same(p.pages, r.pages)) {
@@ -264,18 +281,18 @@ export function carryOver(up, low, prev) {
     units.sort((a, b) => hit.get(a[0]) - hit.get(b[0]));
     // 人が足した行：前のExcelですぐ上にあった行の後ろに入れる
     const out = [...head, ...units.flat()];
+    const at = new Map([...hit].map(([r, i]) => [i, r]));   // 前のExcelの行 → 今回の行
     prevRows.forEach((p, i) => {
-      if (!p.human) return;
+      if (!p.human || used.has(i)) return;
       report.human++;
       let anchor = -1;
       for (let j = i - 1; j >= 0; j--) {
-        const a = prevRows[j];
-        const k = out.findIndex(r => (r.sub ? 'S' : 'M') + nz(r.text) === (a.sub ? 'S' : 'M') + nz(a.text));
+        const k = at.has(j) ? out.indexOf(at.get(j)) : -1;
         if (k >= 0) { anchor = k; break; }
       }
       const cl = (p.stLabel || '').startsWith('◆');   // Claude案の行は色と判定を残す
       const r = { sec: p.sec, no: cl ? (+p.no || null) : null, sub: p.sub, text: p.text, yomi: p.yomi, pages: p.pages, oldp: [], prev: cl ? '—' : '', st: cl ? 'claude' : '', note: p.note, dec: p.dec, memo: p.memo, id: cl ? { st: 'claude', tp: p.pages, op: [], k: 0, other: [] } : null, human: true };
-      out.splice(anchor + 1, 0, r);
+      out.splice(anchor + 1, 0, r); at.set(i, r);
     });
     prevRows.forEach((p, i) => { if (!p.human && !used.has(i) && p.dec) report.lost.push(`${p.sec}：${p.text}（${p.dec}）`); });
     return out;
