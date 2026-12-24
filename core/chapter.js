@@ -238,6 +238,7 @@ export class Chapter {
     this.linkSynonyms(BOT);
     this.TOP = TOP; this.BOT = BOT;
     this.addNew();
+    this.addSpread();
     for (const [olds, newt] of this.renames) {
       for (const r of [...this.TOP, ...this.BOT.flat()]) {
         if ((r.st === 'ng' || r.st === 'chk') && !r.sub && pcs(r.text).some(x => olds.has(x)))
@@ -392,6 +393,41 @@ export class Chapter {
       const [ya, ga] = this.Y.get(a);
       const n2 = '新原稿の略称（赤字）。' + (par ? `「${par}」の略称` : '') + (wasHead(a) ? '。前回の原稿にも略称としてあったが、索引には載せていなかった' : '') + (ga.length ? '。読みの「' + ga.join('」「') + '」は自動推定（要確認）' : '');
       this.newBot.push([{ text: a, sub: false, oldp: [], newp: [p], other: [], st: 'new', note: n2, new: true, yomi: ya, yflag: ga, par }]);
+    }
+  }
+
+  // 前からある副項目が、今回から別の項目の下にも出てきたとき（例：歯科技工士連携加算が補診でも算定できるようになった）。
+  // 語としては前回の索引にあるので addNew では新規候補にならない。原稿の枠「○○を算定する場合」「○○の施設基準」を手がかりに、候補の行を足す
+  addSpread() {
+    const core = t => { const x = nz(t); return (x.startsWith('(') && x.endsWith(')') ? x.slice(1, -1) : x).replace(/[\d・]+$/, ''); };
+    const TOP = this.TOP; const names = new Map();
+    for (const r of TOP) if (r.sub && !r.new) { const k = core(r.text); if (k.length >= 4 && !k.includes('施設基準') && !names.has(k)) names.set(k, r); }
+    const done = new Set();
+    for (const [p, , t] of this.R.boxes) {
+      const m = nz(t).match(/^(.*?)(?:の施設基準|を算定する場合)/); if (!m) continue;
+      const k = core(m[1]); const src = names.get(k);
+      if (!src || done.has(k + p)) continue;
+      done.add(k + p);
+      if (TOP.some(r => r.newp.includes(p) && nz(r.text).includes(k))) continue;
+      // 前からある行のページが見つかっていないだけなら、その行の行き先かもしれないので足さない
+      if (TOP.some(r => r.sub && core(r.text) === k && r.st === 'ng' && r.oldp.length && Math.abs(r.oldp[0] + this.off - p) <= 3)) continue;
+      let i = -1;
+      TOP.forEach((r, j) => { if (!r.sub && r.newp.length && r.newp[0] <= p && r.st !== 'chk' && (i < 0 || r.newp[0] >= TOP[i].newp[0])) i = j; });
+      if (i < 0) continue;
+      const par = TOP[i]; let j = i + 1, at = i + 1, dup = false;
+      while (j < TOP.length && TOP[j].sub) { if (core(TOP[j].text) === k) dup = true; if (TOP[j].newp.length && TOP[j].newp[0] <= p) at = j + 1; j++; }
+      if (dup) continue;
+      const where = TOP.filter(r => r.sub && core(r.text) === k && r.newp.length).map(r => 'p.' + r.newp[0]).join('、');
+      const note = `前からある語が、今回は「${par.text}」のところ（p.${p}）にも出てきた` + (where ? `。前からある行は ${where}` : '');
+      TOP.splice(at, 0, { text: src.text, sub: true, asSub: true, oldp: [], newp: [p], other: [], st: 'new', note, new: true });
+      // 巻末：その語が親見出しになっていれば（と、同じ副項目を持つ略称の親見出しにも）、副項目として足す
+      const sig = b => JSON.stringify(b.slice(1).map(s => [nz(s.text), s.oldp]));
+      const home = this.BOT.filter(b => b.length > 1 && b[0].st === 'head' && core(b[0].text) === k); const sigs = new Set(home.map(sig));
+      const name = pcs(par.text)[1] || pcs(par.text)[0];
+      for (const b of this.BOT.filter(b => b.length > 1 && b[0].st === 'head' && sigs.has(sig(b)))) {
+        if (b.slice(1).some(s => s.newp.includes(p) && !s.text.includes('施設基準'))) continue;
+        b.push({ text: '（' + name + '）', sub: true, oldp: [], newp: [p], other: [], st: 'new', note, new: true, key: b[0].key });
+      }
     }
   }
 
